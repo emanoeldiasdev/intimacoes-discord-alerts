@@ -2,8 +2,6 @@ import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { AppController } from './app.controller.js';
-import { AppService } from './app.service.js';
 import { ColaboradorModule } from './colaborador/colaborador.module.js';
 import { IntimacoesModule } from './intimacoes/intimacoes.module.js';
 import { NotificacaoModule } from './notificacao/notificacao.module.js';
@@ -39,7 +37,5 @@ import { NotificacaoModule } from './notificacao/notificacao.module.js';
 
     NotificacaoModule,
   ],
-  controllers: [AppController],
-  providers: [AppService],
 })
 export class AppModule {}
