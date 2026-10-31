@@ -1,26 +1,43 @@
 import { Injectable } from '@nestjs/common';
-import { CreateColaboradorDto } from './dto/create-colaborador.dto.js';
-import { UpdateColaboradorDto } from './dto/update-colaborador.dto.js';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import { StatusIntimacao } from '../intimacoes/entities/intimacao.entity.js';
+import { Colaborador } from './entities/colaborador.entity.js';
 
 @Injectable()
 export class ColaboradorService {
-  create(createColaboradorDto: CreateColaboradorDto) {
-    return 'This action adds a new colaborador';
-  }
+  constructor(
+    @InjectRepository(Colaborador)
+    private readonly colaboradorRepository: Repository<Colaborador>,
+  ) {}
 
-  findAll() {
-    return `This action returns all colaborador`;
-  }
+  // Mesmo LEFT JOIN da distribuição, mas devolvendo a contagem de todos
+  async findAllComPendentes() {
+    const linhas = await this.colaboradorRepository
+      .createQueryBuilder('colaborador')
+      .leftJoin(
+        'colaborador.intimacoes',
+        'intimacao',
+        'intimacao.status = :status',
+        { status: StatusIntimacao.PENDENTE },
+      )
+      .select('colaborador.id', 'id')
+      .addSelect('colaborador.nome', 'nome')
+      .addSelect('colaborador.ativo', 'ativo')
+      .addSelect('COUNT(intimacao.id)', 'pendentes')
+      .groupBy('colaborador.id')
+      .orderBy('colaborador.id', 'ASC')
+      .getRawMany<{
+        id: number;
+        nome: string;
+        ativo: boolean;
+        pendentes: string;
+      }>();
 
-  findOne(id: number) {
-    return `This action returns a #${id} colaborador`;
-  }
-
-  update(id: number, updateColaboradorDto: UpdateColaboradorDto) {
-    return `This action updates a #${id} colaborador`;
-  }
-
-  remove(id: number) {
-    return `This action removes a #${id} colaborador`;
+    // COUNT volta do Postgres como string (bigint); convertemos para number
+    return linhas.map((linha) => ({
+      ...linha,
+      pendentes: Number(linha.pendentes),
+    }));
   }
 }

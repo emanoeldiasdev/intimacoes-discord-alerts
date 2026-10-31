@@ -1,15 +1,20 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
+import { EventEmitterModule } from '@nestjs/event-emitter';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
 import { ColaboradorModule } from './colaborador/colaborador.module.js';
 import { IntimacoesModule } from './intimacoes/intimacoes.module.js';
+import { NotificacaoModule } from './notificacao/notificacao.module.js';
 
 @Module({
   imports: [
     // Lê o .env e deixa o ConfigService disponível em todos os módulos
     ConfigModule.forRoot({ isGlobal: true }),
+
+    // Liga o barramento de eventos (EventEmitter2) para a aplicação toda
+    EventEmitterModule.forRoot(),
 
     // forRootAsync: espera o ConfigService ficar pronto antes de montar a conexão
     TypeOrmModule.forRootAsync({
@@ -31,6 +36,8 @@ import { IntimacoesModule } from './intimacoes/intimacoes.module.js';
     ColaboradorModule,
 
     IntimacoesModule,
+
+    NotificacaoModule,
   ],
   controllers: [AppController],
   providers: [AppService],

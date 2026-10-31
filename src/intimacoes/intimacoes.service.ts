@@ -1,9 +1,19 @@
-import { ConflictException, Injectable, Logger } from '@nestjs/common';
-import { CreateIntimacaoDto } from './dto/create-intimacao.dto.js';
+import {
+  ConflictException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Intimacao } from './entities/intimacao.entity.js';
 import { QueryFailedError, Repository } from 'typeorm';
 import { DistribuicaoService } from '../distribuicao/distribuicao.service.js';
+import { CreateIntimacaoDto } from './dto/create-intimacao.dto.js';
+import { Intimacao, StatusIntimacao } from './entities/intimacao.entity.js';
+import {
+  INTIMACAO_ATRIBUIDA,
+  IntimacaoAtribuidaEvent,
+} from './events/intimacao-atribuida.event.js';
 
 // Código de erro do Postgres para violação de UNIQUE
 const UNIQUE_VIOLATION = '23505';
@@ -16,6 +26,7 @@ export class IntimacoesService {
     @InjectRepository(Intimacao)
     private readonly intimacaoRepository: Repository<Intimacao>,
     private readonly distribuicaoService: DistribuicaoService,
+    private readonly eventEmitter: EventEmitter2,
   ) {}
 
   async create(dto: CreateIntimacaoDto) {
@@ -26,8 +37,42 @@ export class IntimacoesService {
       );
     }
 
-    const intimacao = this.intimacaoRepository.create({ ...dto, colaborador });
+    const intimacao = await this.salvar(
+      this.intimacaoRepository.create({ ...dto, colaborador }),
+    );
 
+    // Só chega aqui se o INSERT deu certo: duplicadas (409) nunca disparam alerta
+    if (colaborador) {
+      this.eventEmitter.emit(
+        INTIMACAO_ATRIBUIDA,
+        new IntimacaoAtribuidaEvent(intimacao, colaborador),
+      );
+    }
+
+    return intimacao;
+  }
+
+  findAll() {
+    return this.intimacaoRepository.find({
+      relations: { colaborador: true },
+      order: { id: 'ASC' },
+    });
+  }
+
+  async concluir(id: number) {
+    const intimacao = await this.intimacaoRepository.findOne({
+      where: { id },
+      relations: { colaborador: true },
+    });
+    if (!intimacao) {
+      throw new NotFoundException(`Intimação ${id} não encontrada`);
+    }
+
+    intimacao.status = StatusIntimacao.CONCLUIDA;
+    return this.intimacaoRepository.save(intimacao);
+  }
+
+  private async salvar(intimacao: Intimacao) {
     try {
       return await this.intimacaoRepository.save(intimacao);
     } catch (error) {
@@ -36,17 +81,10 @@ export class IntimacoesService {
         (error.driverError as { code?: string }).code === UNIQUE_VIOLATION
       ) {
         throw new ConflictException(
-          `Já existe uma intimação para o processo ${dto.numeroProcesso}`,
+          `Já existe uma intimação para o processo ${intimacao.numeroProcesso}`,
         );
       }
       throw error;
     }
-  }
-
-  findAll() {
-    return this.intimacaoRepository.find({
-      relations: { colaborador: true },
-      order: { id: 'ASC' },
-    });
   }
 }
